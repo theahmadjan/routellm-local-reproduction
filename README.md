@@ -507,7 +507,9 @@ In order of expected value:
 | `data/official/` | The authors' cached GPT-4/Mixtral results |
 | `tests/` | 6 unit tests, all passing |
 
-RouteLLM code and cached results: Apache-2.0. Qwen2.5-0.5B: Apache-2.0. Qwen2.5-3B: Qwen Research licence, **non-commercial use only**.
+This project's own code is under the MIT licence (`LICENSE`). Third-party material keeps its own licence:
+
+RouteLLM material (`data/official/` and the model table in `router/model_ids.py`): Apache-2.0, see `data/official/LICENSE-RouteLLM`. Qwen2.5-0.5B: Apache-2.0. Qwen2.5-3B: Qwen Research licence, **non-commercial use only**.
 Check each dataset's page before redistributing data.
 
 **Reference:** I. Ong, A. Almahairi, V. Wu, W.-L. Chiang, T. Wu, J. E. Gonzalez, M. W. Kadous, I. Stoica.
