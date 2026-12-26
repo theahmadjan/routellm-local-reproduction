@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RouteLLM local prototype</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f7f5,#161615);--card:light-dark(#fff,#20201f);--ink:light-dark(#1b1b1a,#eee);--mute:light-dark(#62615c,#a3a29b);--line:light-dark(#dddcd6,#3a3a37);--weak:light-dark(#00731a,#46b85a);--strong:light-dark(#2262b5,#6ea8f0)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:28px 16px;display:grid;gap:18px}h1{font-size:24px;margin:0}h2{font-size:17px;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px}.mute{color:var(--mute);font-size:14px}
+textarea{width:100%;min-height:92px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}input[type=range]{flex:1;min-width:180px}
+button{font:inherit;padding:8px 18px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);cursor:pointer}button:disabled{opacity:.5}
+button.eg{background:none;border:1px solid var(--line);color:inherit;font-size:14px;padding:4px 10px}
+.track{position:relative;height:14px;border-radius:7px;background:var(--line);margin:34px 0 26px}.fill{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--mute)}
+.mark{position:absolute;top:-7px;height:28px;width:3px;background:var(--ink)}.mark span{position:absolute;top:-22px;transform:translateX(-50%);white-space:nowrap;font-size:13px}
+.weak{color:var(--weak)}.strong{color:var(--strong)}#answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}td.n{font-variant-numeric:tabular-nums}
+img{max-width:100%;background:#fff;border-radius:4px}[hidden]{display:none}
+</style></head><body><main>
+<header><h1>RouteLLM local prototype</h1><div class="mute" id="info">Loading…</div></header>
+<section><label for="q"><h2>Your query</h2></label><textarea id="q" placeholder="Ask anything"></textarea>
+<div class="row" id="egs"></div>
+<div class="row"><label for="a">Threshold α <b id="av"></b></label><input type="range" id="a" min="0" max="20" step="1" value="10"><span class="mute" id="pct"></span></div>
+<div class="row"><button id="go">Route and answer</button><span class="mute">Higher α sends fewer queries to the strong model. Ctrl+Enter submits.</span></div></section>
+<section id="res" hidden><h2 id="dec"></h2><div class="mute" id="why"></div>
+<div class="track"><div class="fill" id="fill"></div><div class="mark" id="mark"><span></span></div></div>
+<div id="answer"></div><p class="mute" id="stats"></p></section>
+<section><h2>Routing log</h2><p class="mute" id="sum"></p><div class="scroll"><table><thead><tr><th>Query</th><th>P(strong wins)</th><th>α</th><th>Model</th><th>Time</th></tr></thead><tbody id="log"></tbody></table></div></section>
+<section><h2>Quality versus cost</h2><p class="mute">Curves above the dashed line beat random routing at the same number of strong-model calls. The router clearly does so on open-ended chat (MT Bench). On multiple-choice and maths questions with the two local models it is about level with random.</p><div class="scroll"><img src="/results/quality_vs_cost.png" alt="Quality against percentage of strong model calls for each router and benchmark"></div></section>
+</main><script>
+const $=i=>document.getElementById(i);let info,cal;
+const alpha=()=>cal[$('a').value][1];
+function show(){$('av').textContent=alpha().toFixed(3);$('pct').textContent=`about ${cal[$('a').value][0]}% of typical chat queries go to the strong model`}
+async function log(){const r=await(await fetch('/api/log?limit=15')).json();$('sum').textContent=r.total?`${r.total} queries so far: ${r.weak} weak, ${r.strong} strong.`:'No queries yet.';
+$('log').replaceChildren(...r.recent.map(x=>{const t=document.createElement('tr');[[x.query.slice(0,90)],[x.p_strong_wins.toFixed(3),'n'],[x.alpha.toFixed(3),'n'],[x.routed_to,x.routed_to],[x.error?'failed':x.generation_s+' s','n']].forEach(([v,c])=>{const d=document.createElement('td');d.textContent=v;if(c)d.className=c;t.append(d)});return t}))}
+async function go(){const query=$('q').value.trim();if(!query||$('go').disabled)return;$('go').disabled=true;$('res').hidden=false;$('answer').textContent='';$('stats').textContent='';$('why').textContent='';$('dec').textContent='Routing…';
+try{const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,alpha:alpha()})});
+if(!r.ok)throw Error((await r.json()).detail||r.statusText);const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let b='';
+for(;;){const{done,value}=await rd.read();if(done)break;b+=value;const l=b.split('\n');b=l.pop();for(const s of l){const e=JSON.parse(s);
+if(e.type==='decision'){$('dec').innerHTML=`Sent to the <span class="${e.routed_to}">${e.routed_to} model</span>`;$('why').textContent=`${e.model}. P(strong wins) = ${e.p_strong_wins.toFixed(3)} is ${e.routed_to==='strong'?'at or above':'below'} α = ${e.alpha.toFixed(3)}. Router took ${e.router_ms} ms.`;
+$('fill').style.width=100*e.p_strong_wins+'%';$('mark').style.left=`calc(${100*e.alpha}% - 1px)`;$('mark').firstChild.textContent='α '+e.alpha.toFixed(3)}
+else if(e.type==='text')$('answer').textContent+=e.text;else if(e.type==='error')$('stats').textContent='Generation failed: '+e.error;else $('stats').textContent=`${e.out_tokens??'?'} tokens in ${e.generation_s} s`}}}
+catch(e){$('dec').textContent='Request failed';$('why').textContent=e.message}$('go').disabled=false;log()}
+(async()=>{info=await(await fetch('/api/info')).json();cal=Object.entries(info.alpha_for_strong_pct).map(([k,v])=>[+k,v]).sort((x,y)=>y[0]-x[0]);
+$('info').textContent=`Weak: ${info.models.weak}. Strong: ${info.models.strong}. Matrix factorization router trained on ${info.router.n_train.toLocaleString()} preference pairs.`;show();log()})();
+['What is the capital of Japan?','Write a short birthday message for my sister.','Prove that the square root of 2 is irrational.','A tank fills in 6 hours and drains in 9. With both open, how long until it is full?'].forEach(t=>{const b=document.createElement('button');b.className='eg';b.textContent=t;b.onclick=()=>{$('q').value=t;$('q').focus()};$('egs').append(b)});
+$('a').oninput=show;$('go').onclick=go;$('q').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))go()};
+</script></body></html>

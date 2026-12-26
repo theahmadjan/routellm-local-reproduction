@@ -1,0 +1,19 @@
+{
+ "variant": "arena_judge",
+ "seed": 42,
+ "judge_cut": 4,
+ "best_epoch": 20,
+ "val_loss": 0.5921251773834229,
+ "paper_mt_bench": {
+  "apgr": 0.519,
+  "cpt50": 0.527
+ },
+ "paper_gsm8k": {
+  "apgr": 0.534,
+  "cpt50": 0.45
+ },
+ "paper_mmlu": {
+  "apgr": 0.484,
+  "cpt50": 0.519
+ }
+}

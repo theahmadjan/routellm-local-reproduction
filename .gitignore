@@ -1,0 +1,11 @@
+.venv/
+.tools/
+models/
+data/raw/
+data/processed/
+logs/
+__pycache__/
+.pytest_cache/
+
+# Paper PDF: copyright of the authors, see arXiv 2406.18665
+*.pdf
